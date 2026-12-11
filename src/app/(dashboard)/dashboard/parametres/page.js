@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useCrud } from "@/hooks/useSupabase";
 import { formatCurrency } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { ImportCenter } from "@/components/import/import-center";
 import {
   Building2, FileText, CreditCard, Palette, Save, Plus, Pencil, Trash2, Check, Upload, X, Image as ImageIcon, Stamp, Lock,
 } from "lucide-react";
@@ -27,6 +28,20 @@ const DEFAULT_ORG = {
   invoice_prefix: "FAC", quote_prefix: "DEV", bank_name: "", bank_account: "",
   bank_iban: "", mobile_money: "", conditions_generales: "",
 };
+
+// Défini hors du composant de page : un composant recréé à chaque rendu perd
+// son état et est remonté à chaque frappe (règle react-hooks/static-components).
+function SaveButton({ saved, saving, onClick }) {
+  return (
+    <div className="flex items-center gap-3 justify-end">
+      {saved && <span className="text-sm text-success-500 font-medium">✓ Enregistré !</span>}
+      <Button onClick={onClick} disabled={saving}>
+        <Save className="w-4 h-4" />
+        {saving ? "Enregistrement..." : "Enregistrer"}
+      </Button>
+    </div>
+  );
+}
 
 export default function ParametresPage() {
   const { data: catalog, fetchAll: fetchCatalog, create, update, remove } = useCrud("catalog_items");
@@ -54,9 +69,16 @@ export default function ParametresPage() {
   useEffect(() => {
     fetch("/api/subscription/data")
       .then(r => r.json())
-      .then(({ userRole }) => setUserRole(userRole ?? null))
+      .then(({ userRole }) => {
+        setUserRole(userRole ?? null);
+        // Lien direct vers un onglet (ex. e-mail « Voir dans Gestio » → ?tab=donnees).
+        const requested = new URLSearchParams(window.location.search).get("tab");
+        if (requested) setTab(requested);
+      })
       .catch(() => setUserRole(null));
   }, []);
+
+  const canImport = userRole === "proprietaire" || userRole === "administrateur";
 
   // Load org data from server API (bypasses RLS)
   useEffect(() => {
@@ -205,15 +227,6 @@ export default function ParametresPage() {
     )},
   ];
 
-  const SaveButton = ({ onClick }) => (
-    <div className="flex items-center gap-3 justify-end">
-      {saved && <span className="text-sm text-success-500 font-medium">✓ Enregistré !</span>}
-      <Button onClick={onClick || saveOrg} disabled={saving}>
-        <Save className="w-4 h-4" />
-        {saving ? "Enregistrement..." : "Enregistrer"}
-      </Button>
-    </div>
-  );
 
   return (
     <div>
@@ -229,6 +242,7 @@ export default function ParametresPage() {
             { value: "paiement", label: "Paiement" },
             { value: "theme", label: "Thème PDF" },
             { value: "compte", label: "Compte" },
+            ...(canImport ? [{ value: "donnees", label: "Base de données" }] : []),
           ]}
           activeTab={tab} onChange={setTab}
         />
@@ -253,7 +267,7 @@ export default function ParametresPage() {
                 <Input label="Adresse" value={orgForm.address} onChange={e => setOrgForm({ ...orgForm, address: e.target.value })} />
                 <Input label="Ville" value={orgForm.city} onChange={e => setOrgForm({ ...orgForm, city: e.target.value })} />
               </div>
-              <SaveButton />
+              <SaveButton saved={saved} saving={saving} onClick={saveOrg} />
             </CardContent>
           </Card>
         )}
@@ -277,7 +291,7 @@ export default function ParametresPage() {
                 options={[{ value: "XOF", label: "FCFA (XOF)" }, { value: "EUR", label: "Euro (EUR)" }, { value: "USD", label: "Dollar (USD)" }]} />
               <Textarea label="Conditions générales de vente" value={orgForm.conditions_generales} onChange={e => setOrgForm({ ...orgForm, conditions_generales: e.target.value })}
                 placeholder="Vos conditions générales apparaîtront sur les devis et factures..." />
-              <SaveButton />
+              <SaveButton saved={saved} saving={saving} onClick={saveOrg} />
             </CardContent>
           </Card>
         )}
@@ -310,7 +324,7 @@ export default function ParametresPage() {
                 <Input label="IBAN" value={orgForm.bank_iban} onChange={e => setOrgForm({ ...orgForm, bank_iban: e.target.value })} />
                 <Input label="Mobile Money (Wave, OM...)" value={orgForm.mobile_money} onChange={e => setOrgForm({ ...orgForm, mobile_money: e.target.value })} placeholder="77 000 00 00" />
               </div>
-              <SaveButton />
+              <SaveButton saved={saved} saving={saving} onClick={saveOrg} />
             </CardContent>
           </Card>
         )}
@@ -491,6 +505,9 @@ export default function ParametresPage() {
             </div>
           </div>
         )}
+
+        {/* ── Base de données (import Excel) ── */}
+        {tab === "donnees" && canImport && <ImportCenter orgName={orgForm.name} />}
 
         {/* ── Compte ── */}
         {tab === "compte" && (

@@ -13,7 +13,7 @@ import { useSupabase, getOrgId } from "@/hooks/useSupabase";
 import { formatCurrency } from "@/lib/utils";
 import {
   ChevronLeft, ChevronRight, Calendar, CheckSquare, Receipt, FolderKanban,
-  Plus, Clock, Flag, X, PhoneCall,
+  Plus, Clock, Flag, X, PhoneCall, CalendarClock, MapPin,
 } from "lucide-react";
 
 const DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -34,6 +34,8 @@ const projectStatusLabels = { a_demarrer: "À démarrer", en_cours: "En cours", 
 const projectStatusColors = { a_demarrer: "default", en_cours: "primary", en_pause: "warning", termine: "success", annule: "danger" };
 const clientStatusLabels = { client: "Client", prospect: "Prospect", non_converti: "Non converti" };
 const clientStatusColors = { client: "success", prospect: "primary", non_converti: "default" };
+const eventTypeLabels = { rendez_vous: "Rendez-vous", reunion: "Réunion", appel: "Appel", evenement: "Événement", autre: "Autre" };
+const formatTime = (t) => (t ? String(t).slice(0, 5) : "");
 
 export default function PlanningPage() {
   const supabase = useSupabase();
@@ -42,6 +44,7 @@ export default function PlanningPage() {
   const [invoices, setInvoices] = useState([]);
   const [projects, setProjects] = useState([]);
   const [relances, setRelances] = useState([]);
+  const [agenda, setAgenda] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedEvents, setSelectedEvents] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -57,18 +60,21 @@ export default function PlanningPage() {
   }, []);
 
   async function loadData() {
-    const [{ data: t }, { data: i }, { data: p }, { data: allProjects }, { data: r }] = await Promise.all([
+    const [{ data: t }, { data: i }, { data: p }, { data: allProjects }, { data: r }, { data: ev }] = await Promise.all([
       supabase.from("tasks").select("id, title, due_date, priority, status, description, projects(name)").not("due_date", "is", null),
       supabase.from("invoices").select("id, invoice_number, due_date, status, total, clients(company_name, contact_name)").not("due_date", "is", null),
       supabase.from("projects").select("id, name, due_date, status, budget, clients(company_name, contact_name)").not("due_date", "is", null),
       supabase.from("projects").select("id, name"),
       supabase.from("clients").select("id, company_name, contact_name, phone, status, next_followup_date, catalog_items(name)").not("next_followup_date", "is", null),
+      // Événements (rendez-vous, réunions…) — notamment ceux importés depuis Excel.
+      supabase.from("events").select("id, title, event_date, start_time, end_time, event_type, location, description, clients(company_name, contact_name)"),
     ]);
     setTasks(t || []);
     setInvoices(i || []);
     setProjects(p || []);
     setProjectsList(allProjects || []);
     setRelances(r || []);
+    setAgenda(ev || []);
   }
 
   const year = currentDate.getFullYear();
@@ -119,6 +125,14 @@ export default function PlanningPage() {
         data: p,
       });
     });
+    agenda.filter((e) => e.event_date === dateStr)
+      .sort((a, b) => formatTime(a.start_time).localeCompare(formatTime(b.start_time)))
+      .forEach((e) => {
+        events.push({
+          type: "event", label: `${formatTime(e.start_time) ? formatTime(e.start_time) + " " : ""}${e.title}`,
+          icon: CalendarClock, color: "text-sky-500", data: e,
+        });
+      });
     relances.filter((c) => c.next_followup_date === dateStr).forEach((c) => {
       events.push({
         type: "relance", label: c.company_name || c.contact_name, icon: PhoneCall,
@@ -186,6 +200,9 @@ export default function PlanningPage() {
   relances.filter((c) => new Date(c.next_followup_date) <= next7 && new Date(c.next_followup_date) >= today).forEach((c) => {
     upcomingEvents.push({ date: c.next_followup_date, label: c.company_name || c.contact_name, type: "Relance", icon: PhoneCall, color: "text-rose-500" });
   });
+  agenda.filter((e) => new Date(e.event_date) <= next7 && new Date(e.event_date) >= today).forEach((e) => {
+    upcomingEvents.push({ date: e.event_date, label: e.title, type: eventTypeLabels[e.event_type] || "Événement", icon: CalendarClock, color: "text-sky-500" });
+  });
   upcomingEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
 
   return (
@@ -246,6 +263,8 @@ export default function PlanningPage() {
                         }
                       } else if (dominant === "project") {
                         cellBg = "bg-violet-500/10"; cellBorder = "border-violet-500/30"; textColor = "text-violet-600";
+                      } else if (dominant === "event") {
+                        cellBg = "bg-sky-50"; cellBorder = "border-sky-500/30"; textColor = "text-sky-700";
                       } else if (dominant === "relance") {
                         cellBg = "bg-rose-50"; cellBorder = "border-rose-500/30"; textColor = "text-rose-600";
                       }
@@ -326,6 +345,7 @@ export default function PlanningPage() {
                 <div className="flex items-center gap-2"><Receipt className="w-3 h-3 text-warning-500" /> Échéances factures</div>
                 <div className="flex items-center gap-2"><FolderKanban className="w-3 h-3 text-violet-500" /> Échéances projets</div>
                 <div className="flex items-center gap-2"><PhoneCall className="w-3 h-3 text-rose-500" /> Relances clients</div>
+                <div className="flex items-center gap-2"><CalendarClock className="w-3 h-3 text-sky-500" /> Rendez-vous &amp; événements</div>
               </div>
             </Card>
           </div>
@@ -344,7 +364,7 @@ export default function PlanningPage() {
             <div key={i} className="p-4 rounded-xl border border-slate-100 hover:border-slate-200 transition-colors">
               <div className="flex items-start gap-3">
                 <div className={`p-2 rounded-lg ${
-                  ev.type === "task" ? "bg-primary-50" : ev.type === "invoice" ? "bg-warning-50" : ev.type === "project" ? "bg-violet-500/10" : "bg-rose-50"
+                  ev.type === "task" ? "bg-primary-50" : ev.type === "invoice" ? "bg-warning-50" : ev.type === "project" ? "bg-violet-500/10" : ev.type === "event" ? "bg-sky-50" : "bg-rose-50"
                 }`}>
                   <ev.icon className={`w-5 h-5 ${ev.color}`} />
                 </div>
@@ -370,7 +390,26 @@ export default function PlanningPage() {
                     {ev.type === "invoice" && "Échéance facture"}
                     {ev.type === "project" && "Échéance projet"}
                     {ev.type === "relance" && "Relance client"}
+                    {ev.type === "event" && (eventTypeLabels[ev.data.event_type] || "Événement")}
                   </p>
+
+                  {/* Event details */}
+                  {ev.type === "event" && (
+                    <div className="mt-2 space-y-1">
+                      {ev.data.start_time && (
+                        <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                          <Clock className="w-3 h-3 text-muted" /> {formatTime(ev.data.start_time)}{ev.data.end_time ? ` – ${formatTime(ev.data.end_time)}` : ""}
+                        </p>
+                      )}
+                      {ev.data.location && (
+                        <p className="text-xs text-slate-600 flex items-center gap-1.5"><MapPin className="w-3 h-3 text-muted" /> {ev.data.location}</p>
+                      )}
+                      {(ev.data.clients?.company_name || ev.data.clients?.contact_name) && (
+                        <p className="text-xs text-slate-600">Client : {ev.data.clients.company_name || ev.data.clients.contact_name}</p>
+                      )}
+                      {ev.data.description && <p className="text-xs text-slate-500 mt-1">{ev.data.description}</p>}
+                    </div>
+                  )}
 
                   {/* Task details */}
                   {ev.type === "task" && (
