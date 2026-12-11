@@ -42,6 +42,8 @@ const emptyComposer = { name: "", theme: "", subject: "", html: "" };
 
 const notifCategoryLabels = {
   nouvelle_inscription: "Nouvelle inscription",
+  bienvenue_inscrit: "Bienvenue (nouvel inscrit)",
+  import_donnees: "Import de données",
   paiement: "Paiement",
   ticket_support: "Ticket support",
   retrait_affiliation: "Retrait affiliation",

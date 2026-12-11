@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { notifyAdmin, adminNotifTemplate } from "@/lib/email/notify-admin";
+import { sendWelcomeEmail } from "@/lib/email/welcome";
 
 async function getOrgIdForUser() {
   const supabaseServer = await createClient();
@@ -65,16 +66,21 @@ export async function PUT(request) {
     if (updateError) return NextResponse.json({ error: updateError.message }, { status: 400 });
 
     if (wasOnboarding) {
-      await notifyAdmin(admin, {
-        subject: `Nouvelle inscription — ${org.name}`,
-        category: "nouvelle_inscription",
-        html: adminNotifTemplate("Nouvelle inscription", [
-          ["Entreprise", org.name],
-          ["Propriétaire", profile?.full_name],
-          ["Email", user.email],
-          ["Date", new Date().toLocaleString("fr-FR")],
-        ]),
-      });
+      // Email de bienvenue au nouvel inscrit + alerte au super admin, en
+      // parallèle et best-effort (aucun des deux ne fait échouer la requête).
+      await Promise.all([
+        sendWelcomeEmail(admin, { to: user.email, fullName: profile?.full_name, orgName: org.name }),
+        notifyAdmin(admin, {
+          subject: `Nouvelle inscription — ${org.name}`,
+          category: "nouvelle_inscription",
+          html: adminNotifTemplate("Nouvelle inscription", [
+            ["Entreprise", org.name],
+            ["Propriétaire", profile?.full_name],
+            ["Email", user.email],
+            ["Date", new Date().toLocaleString("fr-FR")],
+          ]),
+        }),
+      ]);
     }
 
     return NextResponse.json({ org });
