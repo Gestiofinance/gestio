@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyAdmin, adminNotifTemplate } from "@/lib/email/notify-admin";
+import { effectiveRate } from "@/lib/affiliate";
 
 function getPeriodEnd(billingCycle) {
   const end = new Date();
@@ -135,7 +136,7 @@ export async function POST(request) {
       if (org?.referred_by_affiliate_id) {
         const { data: affiliate } = await supabase
           .from("affiliates")
-          .select("id, balance, total_earned, status")
+          .select("id, balance, total_earned, status, commission_rate")
           .eq("id", org.referred_by_affiliate_id)
           .single();
 
@@ -145,7 +146,8 @@ export async function POST(request) {
             .select("value")
             .eq("key", "affiliate_commission_rate")
             .maybeSingle();
-          const rate = parseFloat(rateRow?.value) || 10;
+          // Taux personnalisé de l'affilié s'il existe, sinon taux global.
+          const rate = effectiveRate(affiliate, parseFloat(rateRow?.value) || 10);
           const commission = Math.round((Number(finalAmount) * rate) / 100);
 
           if (commission > 0) {

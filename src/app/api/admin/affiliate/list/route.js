@@ -12,7 +12,7 @@ export async function GET() {
 
     const admin = createAdminClient();
     const [{ data: affiliates, error }, { data: referredOrgs }] = await Promise.all([
-      admin.from("affiliates").select("*, organizations(name, email)").order("created_at", { ascending: false }),
+      admin.from("affiliates").select("*, organizations!affiliates_organization_id_fkey(name, email), profiles(full_name, email)").order("created_at", { ascending: false }),
       admin.from("organizations").select("referred_by_affiliate_id").not("referred_by_affiliate_id", "is", null),
     ]);
     if (error) throw error;

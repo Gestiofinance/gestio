@@ -36,6 +36,13 @@ export async function GET() {
       admin.from("affiliate_commissions").select("organization_id, amount").eq("affiliate_id", affiliate.id),
     ]);
 
+    const ids = (orgs || []).map((o) => o.id);
+    const { data: payments } = ids.length
+      ? await admin.from("subscription_payments").select("organization_id, amount").eq("status", "completed").in("organization_id", ids)
+      : { data: [] };
+    const paidByOrg = {};
+    for (const p of payments || []) paidByOrg[p.organization_id] = (paidByOrg[p.organization_id] || 0) + Number(p.amount);
+
     const totalsByOrg = {};
     for (const c of commissions || []) {
       totalsByOrg[c.organization_id] = (totalsByOrg[c.organization_id] || 0) + Number(c.amount);
@@ -47,6 +54,7 @@ export async function GET() {
       createdAt: o.created_at,
       status: (o.subscriptions || []).some((s) => s.status === "active") ? "actif" : "essai",
       earned: totalsByOrg[o.id] || 0,
+      paid: paidByOrg[o.id] || 0,
     }));
 
     return NextResponse.json({ referrals });

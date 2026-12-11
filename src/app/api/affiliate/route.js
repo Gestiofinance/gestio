@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { generateCode, effectiveRate } from "@/lib/affiliate";
 
 const ORG_ADMIN_ROLES = ["proprietaire", "administrateur"];
 
@@ -16,14 +17,6 @@ async function getCaller(admin) {
     .single();
 
   return { user, profile };
-}
-
-function generateCode(orgName) {
-  const base = (orgName || "GESTIO")
-    .normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 6) || "GESTIO";
-  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `${base}${suffix}`;
 }
 
 export async function GET() {
@@ -60,22 +53,61 @@ export async function GET() {
       if (!affiliate) throw new Error("Impossible de générer un code d'affiliation");
     }
 
-    const [{ count: clicksCount }, { data: referred }, { data: settingsRows }] = await Promise.all([
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
+    sixMonthsAgo.setHours(0, 0, 0, 0);
+
+    const [{ count: clicksCount }, { data: recentClicks }, { data: referred }, { data: commissions }, { data: settingsRows }] = await Promise.all([
       admin.from("affiliate_clicks").select("id", { count: "exact", head: true }).eq("affiliate_id", affiliate.id),
-      admin.from("organizations").select("id, subscriptions(status)").eq("referred_by_affiliate_id", affiliate.id),
+      admin.from("affiliate_clicks").select("created_at").eq("affiliate_id", affiliate.id).gte("created_at", sixMonthsAgo.toISOString()),
+      admin.from("organizations").select("id, created_at, subscriptions(status)").eq("referred_by_affiliate_id", affiliate.id),
+      admin.from("affiliate_commissions").select("amount, created_at").eq("affiliate_id", affiliate.id),
       admin.from("app_settings").select("key, value").in("key", ["affiliate_commission_rate", "affiliate_min_withdrawal"]),
     ]);
 
     const settingsMap = {};
     for (const row of settingsRows || []) settingsMap[row.key] = row.value;
 
+    const referredIds = (referred || []).map((o) => o.id);
+    const { data: payments } = referredIds.length
+      ? await admin.from("subscription_payments").select("amount").eq("status", "completed").in("organization_id", referredIds)
+      : { data: [] };
+
     const referredCount = referred?.length || 0;
     const convertedCount = (referred || []).filter((o) => (o.subscriptions || []).some((s) => s.status === "active")).length;
+    const clicks = clicksCount || 0;
+
+    // Série des 6 derniers mois : visites, inscriptions, commissions.
+    const monthKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; };
+    const months = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(sixMonthsAgo); d.setMonth(d.getMonth() + i);
+      months.push({ month: monthKey(d), clicks: 0, signups: 0, commissions: 0 });
+    }
+    const byMonth = Object.fromEntries(months.map((m) => [m.month, m]));
+    for (const c of recentClicks || []) if (byMonth[monthKey(c.created_at)]) byMonth[monthKey(c.created_at)].clicks++;
+    for (const o of referred || []) if (byMonth[monthKey(o.created_at)]) byMonth[monthKey(o.created_at)].signups++;
+    for (const c of commissions || []) if (byMonth[monthKey(c.created_at)]) byMonth[monthKey(c.created_at)].commissions += Number(c.amount);
+
+    const thisMonth = months[months.length - 1];
+    const globalRate = parseFloat(settingsMap.affiliate_commission_rate) || 10;
 
     return NextResponse.json({
       affiliate,
-      stats: { clicks: clicksCount || 0, referred: referredCount, converted: convertedCount },
-      commissionRate: parseFloat(settingsMap.affiliate_commission_rate) || 10,
+      stats: {
+        clicks,
+        referred: referredCount,
+        converted: convertedCount,
+        signupRate: clicks ? Math.round((referredCount / clicks) * 1000) / 10 : 0,
+        conversionRate: referredCount ? Math.round((convertedCount / referredCount) * 1000) / 10 : 0,
+        revenueGenerated: (payments || []).reduce((s, p) => s + Number(p.amount), 0),
+        commissionsThisMonth: thisMonth.commissions,
+        signupsThisMonth: thisMonth.signups,
+      },
+      monthly: months,
+      tier: affiliate.tier || "Standard",
+      customRate: affiliate.commission_rate !== null && affiliate.commission_rate !== undefined,
+      commissionRate: effectiveRate(affiliate, globalRate),
       minWithdrawal: parseFloat(settingsMap.affiliate_min_withdrawal) || 10000,
     });
   } catch (e) {

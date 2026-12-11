@@ -10,8 +10,12 @@ import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/utils";
 import {
   Share2, Copy, Check, MousePointerClick, Users, UserCheck, Wallet,
-  Banknote, Clock,
+  Banknote, Clock, Award, TrendingUp, Percent, CalendarDays,
 } from "lucide-react";
+import { TIER_STYLES } from "@/lib/affiliate";
+
+const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const monthLabel = (key) => { const [y, m] = key.split("-"); return `${MONTHS_SHORT[Number(m) - 1]} ${y.slice(2)}`; };
 
 const withdrawalStatusLabels = { en_attente: "En attente", approuvee: "Approuvée", payee: "Payée", rejetee: "Rejetée" };
 const withdrawalStatusColors = { en_attente: "warning", approuvee: "primary", payee: "success", rejetee: "danger" };
@@ -20,6 +24,9 @@ export default function AffiliationPage() {
   const [loading, setLoading] = useState(true);
   const [affiliate, setAffiliate] = useState(null);
   const [stats, setStats] = useState({ clicks: 0, referred: 0, converted: 0 });
+  const [monthly, setMonthly] = useState([]);
+  const [tier, setTier] = useState("Standard");
+  const [customRate, setCustomRate] = useState(false);
   const [commissionRate, setCommissionRate] = useState(10);
   const [minWithdrawal, setMinWithdrawal] = useState(10000);
   const [referrals, setReferrals] = useState([]);
@@ -37,34 +44,52 @@ export default function AffiliationPage() {
     return `${origin}/inscription?ref=${affiliate.code}`;
   }, [affiliate]);
 
-  async function loadAll() {
-    setLoading(true);
-    try {
-      const [affRes, refRes, wdRes] = await Promise.all([
-        fetch("/api/affiliate"),
-        fetch("/api/affiliate/referrals"),
-        fetch("/api/affiliate/withdrawals"),
-      ]);
-      const affData = await affRes.json();
-      const refData = await refRes.json();
-      const wdData = await wdRes.json();
+  // Récupère les données (sans toucher à l'état) ; applyData met à jour l'écran.
+  async function fetchAll() {
+    const [affRes, refRes, wdRes] = await Promise.all([
+      fetch("/api/affiliate"),
+      fetch("/api/affiliate/referrals"),
+      fetch("/api/affiliate/withdrawals"),
+    ]);
+    return {
+      affOk: affRes.ok,
+      affData: await affRes.json(),
+      refData: await refRes.json(),
+      wdData: await wdRes.json(),
+    };
+  }
 
-      if (affRes.ok) {
-        setAffiliate(affData.affiliate);
-        setStats(affData.stats);
-        setCommissionRate(affData.commissionRate);
-        setMinWithdrawal(affData.minWithdrawal);
-      }
-      setReferrals(refData.referrals || []);
-      setWithdrawals(wdData.withdrawals || []);
-    } catch (e) {
-      console.error(e);
+  function applyData({ affOk, affData, refData, wdData }) {
+    if (affOk) {
+      setAffiliate(affData.affiliate);
+      setStats(affData.stats);
+      setMonthly(affData.monthly || []);
+      setTier(affData.tier || "Standard");
+      setCustomRate(!!affData.customRate);
+      setCommissionRate(affData.commissionRate);
+      setMinWithdrawal(affData.minWithdrawal);
     }
+    setReferrals(refData.referrals || []);
+    setWithdrawals(wdData.withdrawals || []);
     setLoading(false);
   }
 
+  function onLoadError(e) {
+    console.error(e);
+    setLoading(false);
+  }
+
+  // Rechargement après une demande de retrait.
+  async function loadAll() {
+    try {
+      applyData(await fetchAll());
+    } catch (e) {
+      onLoadError(e);
+    }
+  }
+
   useEffect(() => {
-    loadAll();
+    fetchAll().then(applyData).catch(onLoadError);
   }, []);
 
   function handleCopy() {
@@ -110,9 +135,15 @@ export default function AffiliationPage() {
           <>
             {/* Lien d'affiliation */}
             <Card className="p-5 bg-gradient-to-br from-emerald-50 to-white border-emerald-100">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
                 <Share2 className="w-4 h-4 text-emerald-500" />
                 <h3 className="font-semibold text-foreground">Votre lien d&apos;affiliation</h3>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${TIER_STYLES[tier] || "bg-violet-50 text-violet-700"}`}>
+                  <Award className="w-3 h-3" /> Affilié {tier}
+                </span>
+                {customRate && (
+                  <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">Commission personnalisée</span>
+                )}
               </div>
               <p className="text-sm text-muted mb-3">
                 Partagez ce lien avec votre réseau. Vous gagnez <span className="font-semibold text-emerald-600">{commissionRate}%</span> sur chaque paiement effectué par les entreprises qui s&apos;inscrivent via ce lien.
@@ -148,6 +179,66 @@ export default function AffiliationPage() {
               </Card>
             </div>
 
+            {/* Chiffres */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <Card className="p-4">
+                <p className="text-xs text-muted flex items-center gap-1"><TrendingUp className="w-3.5 h-3.5" /> CA généré par vos filleuls</p>
+                <p className="text-xl font-bold text-foreground mt-1">{formatCurrency(stats.revenueGenerated || 0)}</p>
+              </Card>
+              <Card className="p-4">
+                <p className="text-xs text-muted flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> Commissions ce mois</p>
+                <p className="text-xl font-bold text-emerald-600 mt-1">{formatCurrency(stats.commissionsThisMonth || 0)}</p>
+                <p className="text-[11px] text-muted">{stats.signupsThisMonth || 0} inscription(s) ce mois</p>
+              </Card>
+              <Card className="p-4">
+                <p className="text-xs text-muted flex items-center gap-1"><Percent className="w-3.5 h-3.5" /> Visite → inscription</p>
+                <p className="text-xl font-bold text-foreground mt-1">{stats.signupRate || 0} %</p>
+              </Card>
+              <Card className="p-4">
+                <p className="text-xs text-muted flex items-center gap-1"><Percent className="w-3.5 h-3.5" /> Inscription → abonné</p>
+                <p className="text-xl font-bold text-foreground mt-1">{stats.conversionRate || 0} %</p>
+              </Card>
+            </div>
+
+            {/* Évolution sur 6 mois */}
+            {monthly.length > 0 && (
+              <Card>
+                <div className="p-4 border-b border-slate-100">
+                  <h3 className="font-semibold text-foreground">Évolution sur 6 mois</h3>
+                </div>
+                <div className="p-4 overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-muted border-b border-slate-100">
+                        <th className="pb-2 font-medium">Mois</th>
+                        <th className="pb-2 font-medium text-right">Visites</th>
+                        <th className="pb-2 font-medium text-right">Inscriptions</th>
+                        <th className="pb-2 font-medium pl-6">Commissions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthly.map((m) => {
+                        const max = Math.max(1, ...monthly.map((x) => x.commissions));
+                        return (
+                          <tr key={m.month} className="border-b border-slate-50 last:border-0">
+                            <td className="py-2.5 text-slate-600 capitalize">{monthLabel(m.month)}</td>
+                            <td className="py-2.5 text-right text-foreground">{m.clicks}</td>
+                            <td className="py-2.5 text-right text-foreground">{m.signups}</td>
+                            <td className="py-2.5 pl-6">
+                              <div className="flex items-center gap-2">
+                                <div className="h-2 rounded-full gradient-bg" style={{ width: `${Math.max(2, (m.commissions / max) * 120)}px`, opacity: m.commissions ? 1 : 0.25 }} />
+                                <span className="font-medium text-foreground whitespace-nowrap">{formatCurrency(m.commissions)}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-muted">
                 Total gagné : <span className="font-medium text-foreground">{formatCurrency(affiliate?.total_earned || 0)}</span>
@@ -175,6 +266,7 @@ export default function AffiliationPage() {
                           <th className="pb-2 font-medium">Entreprise</th>
                           <th className="pb-2 font-medium">Inscrit le</th>
                           <th className="pb-2 font-medium">Statut</th>
+                          <th className="pb-2 font-medium text-right">Payé par le filleul</th>
                           <th className="pb-2 font-medium text-right">Gagné</th>
                         </tr>
                       </thead>
@@ -186,6 +278,7 @@ export default function AffiliationPage() {
                             <td className="py-2.5">
                               <Badge variant={r.status === "actif" ? "success" : "default"}>{r.status === "actif" ? "Abonné" : "Essai"}</Badge>
                             </td>
+                            <td className="py-2.5 text-right text-slate-600">{formatCurrency(r.paid || 0)}</td>
                             <td className="py-2.5 text-right font-medium text-foreground">{formatCurrency(r.earned)}</td>
                           </tr>
                         ))}
