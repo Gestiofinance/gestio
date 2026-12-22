@@ -1,16 +1,15 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { usePendingEmail } from "@/lib/pending-email";
 import { ArrowLeft, Mail } from "lucide-react";
 
 const RESEND_COOLDOWN = 30;
 
-function VerifierEmailContent() {
-  const searchParams = useSearchParams();
-  const email = searchParams.get("email") || "";
+export default function VerifierEmailPage() {
+  const email = usePendingEmail();
   const [resent, setResent] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -90,13 +89,5 @@ function VerifierEmailContent() {
         </div>
       </div>
     </div>
-  );
-}
-
-export default function VerifierEmailPage() {
-  return (
-    <Suspense fallback={<div className="text-center text-muted text-sm">Chargement...</div>}>
-      <VerifierEmailContent />
-    </Suspense>
   );
 }

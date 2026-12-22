@@ -1,5 +1,6 @@
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { ReferralCapture } from "@/components/affiliate/referral-capture";
+import { MetaPixel } from "@/components/analytics/meta-pixel";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -21,6 +22,7 @@ export default function RootLayout({ children }) {
     <html lang="fr" className={`${plusJakarta.variable} h-full`}>
       <body className="h-full antialiased">
         <ReferralCapture />
+        <MetaPixel />
         {children}
       </body>
     </html>

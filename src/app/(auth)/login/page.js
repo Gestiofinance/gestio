@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { savePendingEmail } from "@/lib/pending-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -40,7 +41,8 @@ export default function LoginPage() {
     if (error) {
       const isUnconfirmed = error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || "");
       if (isUnconfirmed) {
-        router.push(`/verifier-email?email=${encodeURIComponent(email)}`);
+        savePendingEmail(email);
+        router.push("/verifier-email");
         return;
       }
       setError("Email ou mot de passe incorrect.");

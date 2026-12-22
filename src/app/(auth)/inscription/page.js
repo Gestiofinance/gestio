@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { trackEmailSignup } from "@/lib/meta-pixel";
+import { savePendingEmail } from "@/lib/pending-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -52,7 +54,7 @@ export default function InscriptionPage() {
     setLoading(true);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: formData.email,
       password: formData.password,
       options: {
@@ -69,9 +71,12 @@ export default function InscriptionPage() {
       return;
     }
 
+    trackEmailSignup(data?.user);
+
     // Le compte doit être confirmé par email avant tout accès — pas de session en attendant
     await supabase.auth.signOut();
-    router.push(`/verifier-email?email=${encodeURIComponent(formData.email)}`);
+    savePendingEmail(formData.email);
+    router.push("/verifier-email");
   }
 
   async function handleGoogleSignup() {

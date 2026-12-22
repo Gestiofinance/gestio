@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Building2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { trackGoogleSignup } from "@/lib/meta-pixel";
 
 const EMPTY = { name: "", phone: "", address: "", city: "", ninea: "", rccm: "" };
 
@@ -14,6 +16,13 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => trackGoogleSignup(data?.user))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch("/api/settings/org")
