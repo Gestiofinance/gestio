@@ -98,21 +98,35 @@ export function DocumentPDF({ type, data, items, organization, template = "moder
           )}
         </View>
 
-        {/* Table */}
-        <View style={s.tableHeader}>
-          <View style={s.cellDesc}><Text style={s.tableHeaderText}>Description</Text></View>
-          <View style={s.cellQty}><Text style={s.tableHeaderText}>Qté</Text></View>
-          <View style={s.cellPrice}><Text style={s.tableHeaderText}>Prix unit.</Text></View>
-          <View style={s.cellTotal}><Text style={s.tableHeaderText}>Total HT</Text></View>
-        </View>
-        {(items || []).map((item, i) => (
-          <View key={i} style={i % 2 === 0 ? s.tableRow : s.tableRowAlt}>
-            <View style={s.cellDesc}><Text style={s.cellText}>{item.description}</Text></View>
-            <View style={s.cellQty}><Text style={s.cellText}>{item.quantity}</Text></View>
-            <View style={s.cellPrice}><Text style={s.cellText}>{formatCurrency(item.unit_price)}</Text></View>
-            <View style={s.cellTotal}><Text style={s.cellText}>{formatCurrency(item.quantity * item.unit_price)}</Text></View>
-          </View>
-        ))}
+        {/* Table — si aucune ligne n'a de prix (Qté, Prix unit. et Total à 0),
+            seule la colonne Description est affichée. Dans un tableau mixte,
+            les lignes sans prix gardent leurs cellules chiffrées vides. */}
+        {(() => {
+          const rows = items || [];
+          const hasAmount = (it) => Number(it.unit_price) !== 0 && Number(it.quantity) !== 0;
+          const showNumbers = rows.some(hasAmount);
+          return (
+            <>
+              <View style={s.tableHeader}>
+                <View style={s.cellDesc}><Text style={s.tableHeaderText}>Description</Text></View>
+                {showNumbers && <View style={s.cellQty}><Text style={s.tableHeaderText}>Qté</Text></View>}
+                {showNumbers && <View style={s.cellPrice}><Text style={s.tableHeaderText}>Prix unit.</Text></View>}
+                {showNumbers && <View style={s.cellTotal}><Text style={s.tableHeaderText}>Total HT</Text></View>}
+              </View>
+              {rows.map((item, i) => {
+                const filled = hasAmount(item);
+                return (
+                  <View key={i} style={i % 2 === 0 ? s.tableRow : s.tableRowAlt}>
+                    <View style={s.cellDesc}><Text style={s.cellText}>{item.description}</Text></View>
+                    {showNumbers && <View style={s.cellQty}><Text style={s.cellText}>{filled ? item.quantity : ""}</Text></View>}
+                    {showNumbers && <View style={s.cellPrice}><Text style={s.cellText}>{filled ? formatCurrency(item.unit_price) : ""}</Text></View>}
+                    {showNumbers && <View style={s.cellTotal}><Text style={s.cellText}>{filled ? formatCurrency(item.quantity * item.unit_price) : ""}</Text></View>}
+                  </View>
+                );
+              })}
+            </>
+          );
+        })()}
 
         {/* Totals */}
         <View style={s.totalsSection}>
