@@ -197,7 +197,10 @@ async function importProjects(ctx, rows, jobId) {
       name: v.name, description: v.description, status: v.status,
       start_date: v.start_date, due_date: v.due_date, budget: v.budget, client_id,
     });
-    return { row, record: { ...record, organization_id: ctx.orgId, import_job_id: jobId } };
+    // Projets importés = historique : leur budget n'est pas recopié dans les
+    // recettes (déjà saisies ou importées via Comptabilité). Case à cocher
+    // « Compter le budget dans le chiffre d'affaires » pour les inclure.
+    return { row, record: { ...record, revenue_sync: false, organization_id: ctx.orgId, import_job_id: jobId } };
   });
   const inserted = await insertInBatches(ctx.db, "projects", items, skipped);
   return { inserted, updated: 0, skipped, warnings };

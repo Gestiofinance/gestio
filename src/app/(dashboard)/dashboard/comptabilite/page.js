@@ -196,11 +196,13 @@ export default function ComptabilitePage() {
     { key: "revenue_date", label: "Date", render: (v) => <span className="text-slate-600">{formatShortDate(v)}</span> },
     { key: "description", label: "Description", render: (v) => <span className="text-foreground font-medium">{v}</span> },
     { key: "client_name", label: "Client", render: (v) => <span className="text-slate-600">{v || "—"}</span> },
-    { key: "payment_method", label: "Mode", render: (v) => <Badge>{v}</Badge> },
+    { key: "payment_method", label: "Mode", render: (v, row) => row.project_id ? <Badge variant="primary">Projet</Badge> : <Badge>{v}</Badge> },
     { key: "amount", label: "Montant", align: "right", render: (v) => <span className="font-medium text-success-500">+{formatCurrency(v)}</span> },
     {
       key: "actions", label: "Actions",
-      render: (_, row) => (
+      render: (_, row) => row.project_id ? (
+        <a href="/dashboard/projets" className="text-xs text-primary-500 hover:underline" title="Cette recette suit le budget du projet : modifiez-la depuis la page Projets">Gérer dans Projets</a>
+      ) : (
         <div className="flex items-center gap-1">
           <button onClick={() => openRecetteEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100" title="Modifier"><Pencil className="w-4 h-4 text-slate-500" /></button>
           <button onClick={() => setDeleteRecetteConfirm(row)} className="p-1.5 rounded-lg hover:bg-danger-50" title="Supprimer"><Trash2 className="w-4 h-4 text-slate-400 hover:text-danger-500" /></button>

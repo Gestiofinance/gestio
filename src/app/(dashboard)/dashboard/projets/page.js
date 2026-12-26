@@ -40,7 +40,15 @@ const statusLabels = {
 const emptyForm = {
   name: "", description: "", client_id: "", status: "a_demarrer",
   start_date: "", due_date: "", budget: "",
+  deposit_amount: "", deposit_date: "", revenue_sync: true,
 };
+
+const toNumber = (v) => (v === "" || v === null || v === undefined ? 0 : Number(v) || 0);
+
+// Reliquat = budget total − acompte reçu (jamais négatif).
+function remainingOf(p) {
+  return Math.max(toNumber(p.budget) - toNumber(p.deposit_amount), 0);
+}
 
 export default function ProjetsPage() {
   const { data: projects, loading, fetchAll, create, update, remove } = useCrud("projects");
@@ -78,13 +86,28 @@ export default function ProjetsPage() {
       name: p.name, description: p.description || "", client_id: p.client_id || "",
       status: p.status, start_date: p.start_date || "", due_date: p.due_date || "",
       budget: p.budget || "",
+      deposit_amount: p.deposit_amount || "", deposit_date: p.deposit_date || "",
+      revenue_sync: p.revenue_sync ?? false,
     });
     setEditing(p); setShowForm(true); setActiveMenu(null);
   }
 
+  const depositTooHigh = toNumber(form.deposit_amount) > 0 && toNumber(form.deposit_amount) > toNumber(form.budget);
+
   async function handleSave() {
+    if (depositTooHigh) return;
     setSaving(true);
-    const payload = { ...form, budget: form.budget ? parseFloat(form.budget) : 0, client_id: form.client_id || null };
+    const hasDeposit = toNumber(form.deposit_amount) > 0;
+    const payload = {
+      ...form,
+      budget: form.budget ? parseFloat(form.budget) : 0,
+      client_id: form.client_id || null,
+      start_date: form.start_date || null,
+      due_date: form.due_date || null,
+      deposit_amount: hasDeposit ? parseFloat(form.deposit_amount) : null,
+      deposit_date: hasDeposit ? form.deposit_date || new Date().toISOString().split("T")[0] : null,
+      revenue_sync: !!form.revenue_sync,
+    };
     try {
       if (editing) await update(editing.id, payload);
       else await create(payload);
@@ -117,7 +140,17 @@ export default function ProjetsPage() {
     },
     { key: "status", label: "Statut", render: (v) => <Badge variant={statusColors[v]}>{statusLabels[v]}</Badge> },
     { key: "due_date", label: "Échéance", render: (v) => <span className="text-slate-600">{v ? formatShortDate(v) : "—"}</span> },
-    { key: "budget", label: "Budget", align: "right", render: (v) => <span className="font-medium">{v ? formatCurrency(v) : "—"}</span> },
+    {
+      key: "budget", label: "Budget", align: "right",
+      render: (v, row) => (
+        <div>
+          <span className="font-medium">{v ? formatCurrency(v) : "—"}</span>
+          {toNumber(row.deposit_amount) > 0 && (
+            <p className="text-xs text-warning-600">Reliquat : {formatCurrency(remainingOf(row))}</p>
+          )}
+        </div>
+      ),
+    },
     {
       key: "actions", label: "Actions",
       render: (_, row) => (
@@ -248,10 +281,34 @@ export default function ProjetsPage() {
             <Input id="due_date" name="due_date" label="Échéance" type="date" value={form.due_date} onChange={handleChange} />
             <Input id="budget" name="budget" label="Budget (FCFA)" type="number" placeholder="0" value={form.budget} onChange={handleChange} />
           </div>
+          <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Acompte <span className="font-normal text-muted">(facultatif)</span></p>
+              <p className="text-xs text-muted">Le reliquat restant est calculé automatiquement à partir du budget.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Input id="deposit_amount" name="deposit_amount" label="Acompte reçu (FCFA)" type="number" min="0" placeholder="0" value={form.deposit_amount} onChange={handleChange} />
+              <Input id="deposit_date" name="deposit_date" label="Date de réception" type="date" value={form.deposit_date} onChange={handleChange} />
+              <div>
+                <p className="block text-sm font-medium text-slate-700 mb-1.5">Reliquat restant</p>
+                <div className={`px-3 py-2.5 rounded-lg text-sm font-semibold ${depositTooHigh ? "bg-danger-50 text-danger-600" : "bg-slate-50 text-foreground"}`}>
+                  {toNumber(form.budget) > 0 ? formatCurrency(remainingOf(form)) : "—"}
+                </div>
+              </div>
+            </div>
+            {depositTooHigh && <p className="text-xs text-danger-600">L&apos;acompte ne peut pas dépasser le budget du projet.</p>}
+          </div>
+          <label className="flex items-start gap-3 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" checked={!!form.revenue_sync} onChange={(e) => setForm({ ...form, revenue_sync: e.target.checked })} className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-primary-500" />
+            <span>
+              Compter le budget dans le chiffre d&apos;affaires
+              <span className="block text-xs text-muted">Quand le projet est « En cours » ou « Terminé », son budget apparaît dans les recettes (Tableau de bord et Comptabilité) au mois de la date de début.</span>
+            </span>
+          </label>
           <Textarea id="description" name="description" label="Description" placeholder="Description du projet..." value={form.description} onChange={handleChange} />
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setShowForm(false)}>Annuler</Button>
-            <Button onClick={handleSave} disabled={saving || !form.name}>{saving ? "Enregistrement..." : editing ? "Modifier" : "Créer"}</Button>
+            <Button onClick={handleSave} disabled={saving || !form.name || depositTooHigh}>{saving ? "Enregistrement..." : editing ? "Modifier" : "Créer"}</Button>
           </div>
         </div>
       </Modal>
@@ -299,6 +356,20 @@ export default function ProjetsPage() {
                 <p className="text-sm font-medium">{clientName(showDetail)}</p>
               </div>
             </div>
+
+            {toNumber(showDetail.deposit_amount) > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3 bg-success-50 rounded-lg">
+                  <div className="flex items-center gap-1.5 text-xs text-success-600 mb-1"><Wallet className="w-3 h-3" /> Acompte reçu</div>
+                  <p className="text-sm font-semibold text-foreground">{formatCurrency(showDetail.deposit_amount)}</p>
+                  {showDetail.deposit_date && <p className="text-xs text-muted mt-0.5">le {formatShortDate(showDetail.deposit_date)}</p>}
+                </div>
+                <div className="p-3 bg-warning-50 rounded-lg">
+                  <div className="flex items-center gap-1.5 text-xs text-warning-600 mb-1"><Clock className="w-3 h-3" /> Reliquat restant</div>
+                  <p className="text-sm font-semibold text-foreground">{formatCurrency(remainingOf(showDetail))}</p>
+                </div>
+              </div>
+            )}
 
             <div className="flex gap-3 pt-2">
               <Button size="sm" onClick={() => { openEdit(showDetail); setShowDetail(null); }}><Pencil className="w-4 h-4" /> Modifier</Button>
