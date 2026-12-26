@@ -5,7 +5,6 @@ import { Header } from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { DataTable } from "@/components/ui/data-table";
 import { Tabs } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
@@ -18,8 +17,9 @@ import { useCrud } from "@/hooks/useSupabase";
 import { formatCurrency, formatShortDate } from "@/lib/utils";
 import { StatCard } from "@/components/ui/stat-card";
 import { ProjectInvoices } from "@/components/projects/project-invoices";
+import { ProjectCard } from "@/components/projects/project-card";
 import {
-  FolderKanban, Plus, Search, Calendar, Wallet, MoreVertical, Pencil, Trash2, Layers, CheckCircle, PlayCircle, Eye, Clock, User,
+  FolderKanban, Plus, Search, Calendar, Wallet, Pencil, Trash2, Layers, CheckCircle, PlayCircle, Clock, User,
 } from "lucide-react";
 
 const statusOptions = [
@@ -129,41 +129,6 @@ export default function ProjetsPage() {
 
   const clientName = (row) => row.clients?.company_name || row.clients?.contact_name || "—";
 
-  const columns = [
-    {
-      key: "name", label: "Projet",
-      render: (v, row) => (
-        <div>
-          <p className="font-medium text-foreground">{v}</p>
-          <p className="text-xs text-muted">{clientName(row)}</p>
-        </div>
-      ),
-    },
-    { key: "status", label: "Statut", render: (v) => <Badge variant={statusColors[v]}>{statusLabels[v]}</Badge> },
-    { key: "due_date", label: "Échéance", render: (v) => <span className="text-slate-600">{v ? formatShortDate(v) : "—"}</span> },
-    {
-      key: "budget", label: "Budget", align: "right",
-      render: (v, row) => (
-        <div>
-          <span className="font-medium">{v ? formatCurrency(v) : "—"}</span>
-          {toNumber(row.deposit_amount) > 0 && (
-            <p className="text-xs text-warning-600">Reliquat : {formatCurrency(remainingOf(row))}</p>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "actions", label: "Actions",
-      render: (_, row) => (
-        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          <button onClick={() => setShowDetail(row)} className="p-1.5 rounded-lg hover:bg-slate-100" title="Aperçu"><Eye className="w-4 h-4 text-slate-500" /></button>
-          <button onClick={() => openEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100" title="Modifier"><Pencil className="w-4 h-4 text-slate-500" /></button>
-          <button onClick={() => setDeleteConfirm(row)} className="p-1.5 rounded-lg hover:bg-danger-50" title="Supprimer"><Trash2 className="w-4 h-4 text-slate-400 hover:text-danger-500" /></button>
-        </div>
-      ),
-    },
-  ];
-
   const kanbanStatuses = ["a_demarrer", "en_cours", "en_pause", "termine"];
 
   return (
@@ -204,47 +169,22 @@ export default function ProjetsPage() {
         ) : projects.length === 0 ? (
           <EmptyState icon={FolderKanban} title="Aucun projet" description="Créez votre premier projet et organisez vos tâches et livrables." actionLabel="Créer un projet" onAction={openCreate} />
         ) : view === "liste" ? (
-          <>
-            {/* Mobile cards */}
-            <div className="sm:hidden space-y-3">
-              {filtered.length === 0 ? (
-                <p className="text-center py-8 text-muted text-sm">Aucun projet trouvé</p>
-              ) : filtered.map((project) => (
-                <div key={project.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="p-4 cursor-pointer active:bg-slate-50" onClick={() => setShowDetail(project)}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-foreground text-sm">{project.name}</p>
-                        <p className="text-slate-500 text-xs mt-0.5">{clientName(project)}</p>
-                      </div>
-                      <Badge variant={statusColors[project.status]} className="flex-shrink-0">{statusLabels[project.status]}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between mt-3 text-xs text-slate-400">
-                      <div className="flex items-center gap-3">
-                        {project.start_date && <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{formatShortDate(project.start_date)}</span>}
-                        {project.due_date && <span className="flex items-center gap-1">→ {formatShortDate(project.due_date)}</span>}
-                      </div>
-                      {project.budget > 0 && <span className="font-medium text-foreground text-sm">{formatCurrency(project.budget)}</span>}
-                    </div>
-                    {project.description && <p className="text-xs text-slate-500 mt-2 line-clamp-2">{project.description}</p>}
-                  </div>
-                  <div className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
-                    <Button size="sm" variant="secondary" className="flex-1 text-xs" onClick={() => setShowDetail(project)}>
-                      <Eye className="w-3.5 h-3.5" /> Voir
-                    </Button>
-                    <button onClick={() => openEdit(project)} className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100" title="Modifier">
-                      <Pencil className="w-4 h-4 text-slate-500" />
-                    </button>
-                    <button onClick={() => setDeleteConfirm(project)} className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-danger-50" title="Supprimer">
-                      <Trash2 className="w-4 h-4 text-slate-400" />
-                    </button>
-                  </div>
-                </div>
+          filtered.length === 0 ? (
+            <p className="text-center py-12 text-muted text-sm">Aucun projet trouvé</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-6">
+              {filtered.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  clientName={clientName(project)}
+                  onOpen={setShowDetail}
+                  onEdit={openEdit}
+                  onDelete={setDeleteConfirm}
+                />
               ))}
             </div>
-            {/* Desktop table */}
-            <Card className="hidden sm:block"><DataTable columns={columns} data={filtered} emptyMessage="Aucun projet trouvé" /></Card>
-          </>
+          )
         ) : (
           <div className="flex gap-4 overflow-x-auto pb-4">
             {kanbanStatuses.map((status) => (
