@@ -16,8 +16,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { DateFilter, applyDateFilter } from "@/components/ui/date-filter";
 import { useCrud } from "@/hooks/useSupabase";
 import {
-  Users, Plus, Search, Building2, User, Mail, Phone, MapPin, MoreVertical, Pencil, Trash2, Eye, Tag, CalendarClock,
+  Users, Plus, Search, Building2, User, Mail, Phone, MapPin, MoreVertical, Pencil, Trash2, Eye, Tag, CalendarClock, Check,
 } from "lucide-react";
+import { clientProductIds } from "@/lib/client-offers";
 
 const statusOptions = [
   { value: "client", label: "Client" },
@@ -60,7 +61,7 @@ const emptyForm = {
   rccm: "",
   notes: "",
   status: "prospect",
-  interested_product_id: "",
+  interested_product_ids: [],
   next_followup_date: "",
 };
 
@@ -92,17 +93,13 @@ export default function ClientsPage() {
     fetchCatalogItems({ filters: [["is_active", "eq", true]], order: { column: "name", ascending: true } });
   }, [fetchAll, fetchCatalogItems]);
 
-  const productOptions = [
-    { value: "", label: catalogItems.length ? "— Aucun —" : "— Aucun produit dans le catalogue —" },
-    ...catalogItems.map((p) => ({ value: p.id, label: p.name })),
-  ];
   const productById = Object.fromEntries(catalogItems.map((p) => [p.id, p]));
 
   const filteredClients = applyDateFilter(
     clients.filter((c) => {
       if (filterStatus && c.status !== filterStatus) return false;
       if (filterType && c.type !== filterType) return false;
-      if (filterProduct && c.interested_product_id !== filterProduct) return false;
+      if (filterProduct && !clientProductIds(c).includes(filterProduct)) return false;
       const q = search.toLowerCase();
       return (
         (c.company_name || "").toLowerCase().includes(q) ||
@@ -132,7 +129,7 @@ export default function ClientsPage() {
       rccm: client.rccm || "",
       notes: client.notes || "",
       status: client.status,
-      interested_product_id: client.interested_product_id || "",
+      interested_product_ids: clientProductIds(client),
       next_followup_date: client.next_followup_date || "",
     });
     setEditingClient(client);
@@ -144,7 +141,8 @@ export default function ClientsPage() {
     try {
       const payload = {
         ...form,
-        interested_product_id: form.interested_product_id || null,
+        interested_product_ids: form.interested_product_ids,
+        interested_product_id: form.interested_product_ids[0] || null,
         next_followup_date: form.next_followup_date || null,
       };
       if (editingClient) {
@@ -532,14 +530,34 @@ export default function ClientsPage() {
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Select
-              id="interested_product_id"
-              name="interested_product_id"
-              label="Produit / offre qui l'intéresse"
-              options={productOptions}
-              value={form.interested_product_id}
-              onChange={handleChange}
-            />
+            <div>
+              <p className="block text-sm font-medium text-slate-700 mb-1.5">Produits / offres qui l&apos;intéressent</p>
+              {catalogItems.length === 0 ? (
+                <p className="text-xs text-muted px-3 py-2.5 rounded-lg border border-dashed border-slate-200">Aucun produit dans le catalogue</p>
+              ) : (
+                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
+                  {catalogItems.map((p) => {
+                    const selected = form.interested_product_ids.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setForm({
+                          ...form,
+                          interested_product_ids: selected
+                            ? form.interested_product_ids.filter((id) => id !== p.id)
+                            : [...form.interested_product_ids, p.id],
+                        })}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selected ? "bg-primary-500 border-primary-500 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-primary-300"}`}
+                      >
+                        {selected && <Check className="w-3 h-3" />}{p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-xs text-muted mt-1">Cliquez pour sélectionner une ou plusieurs offres.</p>
+            </div>
             <Input
               id="next_followup_date"
               name="next_followup_date"
@@ -633,12 +651,12 @@ export default function ClientsPage() {
                 )}
               </div>
             )}
-            {(showDetail.interested_product_id || showDetail.next_followup_date) && (
+            {(clientProductIds(showDetail).length > 0 || showDetail.next_followup_date) && (
               <div className="grid grid-cols-2 gap-4 p-4 bg-slate-50 rounded-lg">
-                {showDetail.interested_product_id && (
+                {clientProductIds(showDetail).length > 0 && (
                   <div>
                     <p className="text-xs text-muted mb-0.5 flex items-center gap-1"><Tag className="w-3.5 h-3.5" /> Produit / offre</p>
-                    <p className="text-sm font-medium">{productById[showDetail.interested_product_id]?.name || "—"}</p>
+                    <p className="text-sm font-medium">{clientProductIds(showDetail).map((id) => productById[id]?.name).filter(Boolean).join(", ") || "—"}</p>
                   </div>
                 )}
                 {showDetail.next_followup_date && (

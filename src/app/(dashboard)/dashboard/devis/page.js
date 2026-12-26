@@ -380,7 +380,7 @@ export default function DevisPage() {
                 >
                   <option value="">+ Depuis le catalogue...</option>
                   {catalogItems.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} — {formatCurrency(c.unit_price)}</option>
+                    <option key={c.id} value={c.id}>{c.name} — {c.dynamic_price ? "tarif dynamique" : formatCurrency(c.unit_price)}</option>
                   ))}
                 </select>
               )}

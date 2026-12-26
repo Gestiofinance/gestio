@@ -21,7 +21,7 @@ import {
   AreaChart, Area, ResponsiveContainer, Tooltip,
 } from "recharts";
 
-const emptyForm = { name: "", description: "", unit_price: "", tax_rate: "18", unit: "", type: "", reference: "", duration: "", image_url: "" };
+const emptyForm = { name: "", description: "", unit_price: "", tax_rate: "18", unit: "", type: "", reference: "", duration: "", image_url: "", dynamic_price: false };
 
 const unitOptionsByType = {
   produit: [
@@ -140,6 +140,7 @@ export default function ProduitsPage() {
     setForm({
       name: p.name, description: p.description || "", unit_price: String(p.unit_price), tax_rate: String(p.tax_rate),
       unit: p.unit, type: p.type, reference: p.reference || "", duration: p.duration || "", image_url: p.image_url || "",
+      dynamic_price: !!p.dynamic_price,
     });
     setEditing(p);
     setImageFile(null);
@@ -162,7 +163,8 @@ export default function ProduitsPage() {
       const payload = {
         name: form.name,
         description: form.description,
-        unit_price: parseFloat(form.unit_price) || 0,
+        unit_price: form.dynamic_price ? 0 : parseFloat(form.unit_price) || 0,
+        dynamic_price: !!form.dynamic_price,
         tax_rate: parseFloat(form.tax_rate) || 0,
         unit: form.unit,
         type: form.type,
@@ -252,7 +254,11 @@ export default function ProduitsPage() {
                           <Badge variant={p.type === "produit" ? "primary" : "default"}>{p.type === "produit" ? "Produit" : "Service"}</Badge>
                         </div>
                         {p.description && <p className="text-xs text-muted mt-0.5 truncate">{p.description}</p>}
-                        <p className="text-sm font-medium text-foreground mt-1">{formatCurrency(p.unit_price)} <span className="text-xs text-muted font-normal">/ {p.unit}</span></p>
+                        <p className="text-sm font-medium text-foreground mt-1">
+                          {p.dynamic_price
+                            ? <span className="text-primary-600">Tarif dynamique <span className="text-xs text-muted font-normal">· prix défini au devis</span></span>
+                            : <>{formatCurrency(p.unit_price)} <span className="text-xs text-muted font-normal">/ {p.unit}</span></>}
+                        </p>
                         {p.reference && <p className="text-xs text-muted flex items-center gap-1 mt-0.5"><Hash className="w-3 h-3" /> {p.reference}</p>}
                         {p.duration && <p className="text-xs text-muted flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" /> {p.duration}</p>}
                       </div>
@@ -351,8 +357,17 @@ export default function ProduitsPage() {
 
             <Input label="Nom" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             <Textarea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" checked={!!form.dynamic_price} onChange={(e) => setForm({ ...form, dynamic_price: e.target.checked })}
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-primary-500" />
+              <span className="text-sm text-slate-700">
+                Tarif dynamique
+                <span className="block text-xs text-muted">Pas de prix fixe : le prix est défini au moment du devis ou de la facture.</span>
+              </span>
+            </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Input label="Prix unitaire (FCFA)" type="number" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} />
+              <Input label="Prix unitaire (FCFA)" type="number" value={form.dynamic_price ? "" : form.unit_price} disabled={form.dynamic_price}
+                placeholder={form.dynamic_price ? "Tarif dynamique" : ""} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} />
               <Input label="TVA (%)" type="number" value={form.tax_rate} onChange={(e) => setForm({ ...form, tax_rate: e.target.value })} />
               <Select label="Unité" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}
                 options={unitOptionsByType[form.type] || unitOptionsByType.service} />

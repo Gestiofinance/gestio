@@ -1,10 +1,12 @@
 // Résout les destinataires d'une campagne organisation : ses propres clients
 // (table clients, filtrés par organization_id), avec filtres optionnels sur
 // le statut et le produit/offre qui les intéresse.
+import { clientProductIds } from "@/lib/client-offers";
+
 export async function resolveClientRecipients(admin, orgId, filters = {}) {
   const { data: clients } = await admin
     .from("clients")
-    .select("id, company_name, contact_name, email, status, interested_product_id")
+    .select("*")
     .eq("organization_id", orgId)
     .not("email", "is", null)
     .neq("email", "");
@@ -15,7 +17,7 @@ export async function resolveClientRecipients(admin, orgId, filters = {}) {
   return (clients || [])
     .filter((c) => {
       if (statuses && !statuses.includes(c.status)) return false;
-      if (productIds && !productIds.includes(c.interested_product_id)) return false;
+      if (productIds && !clientProductIds(c).some((id) => productIds.includes(id))) return false;
       return true;
     })
     .map((c) => ({
