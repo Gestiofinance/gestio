@@ -17,6 +17,7 @@ import { DateFilter, applyDateFilter } from "@/components/ui/date-filter";
 import { useCrud } from "@/hooks/useSupabase";
 import { formatCurrency, formatShortDate } from "@/lib/utils";
 import { StatCard } from "@/components/ui/stat-card";
+import { ProjectInvoices } from "@/components/projects/project-invoices";
 import {
   FolderKanban, Plus, Search, Calendar, Wallet, MoreVertical, Pencil, Trash2, Layers, CheckCircle, PlayCircle, Eye, Clock, User,
 } from "lucide-react";
@@ -370,6 +371,8 @@ export default function ProjetsPage() {
                 </div>
               </div>
             )}
+
+            <ProjectInvoices key={showDetail.id} project={showDetail} />
 
             <div className="flex gap-3 pt-2">
               <Button size="sm" onClick={() => { openEdit(showDetail); setShowDetail(null); }}><Pencil className="w-4 h-4" /> Modifier</Button>

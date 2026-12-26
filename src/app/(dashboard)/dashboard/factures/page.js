@@ -75,6 +75,7 @@ export default function FacturesPage() {
     due_date: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
     notes: "", conditions: "", apply_stamp: false, apply_tva: false,
     discount_type: "amount", discount_value: "", project_total: "",
+    deposit_mode: "amount", deposit_value: "",
   });
   const [lines, setLines] = useState([{ ...emptyLine }]);
   const [paymentForm, setPaymentForm] = useState({ amount: "", payment_date: new Date().toISOString().split("T")[0], payment_method: "virement", reference: "" });
@@ -107,12 +108,23 @@ export default function FacturesPage() {
     return { subtotal, discount_amount: discountAmount, tax_amount: taxAmount, total: afterDiscount + taxAmount };
   }
 
+  // Facture d'acompte : montant total du projet (saisi, sinon total des
+  // articles), acompte en montant ou en pourcentage, reliquat = total − acompte.
+  function calcDeposit(totalsArg) {
+    const projectTotal = form.project_total !== "" ? parseFloat(form.project_total) || 0 : totalsArg.total;
+    const value = parseFloat(form.deposit_value) || 0;
+    const amount = form.deposit_mode === "percent" ? Math.round(projectTotal * value / 100) : value;
+    const percent = projectTotal > 0 ? (amount / projectTotal) * 100 : 0;
+    return { projectTotal, amount, percent, remaining: projectTotal - amount };
+  }
+
   function openCreate() {
     setForm({
       client_id: "", type: "standard", status: "brouillon",
       issue_date: new Date().toISOString().split("T")[0],
       due_date: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
       notes: "", conditions: "", apply_stamp: false, apply_tva: false, discount_type: "amount", discount_value: "", project_total: "",
+      deposit_mode: "amount", deposit_value: "",
     });
     setLines([{ ...emptyLine }]);
     setEditing(null); setFormError(""); setShowForm(true);
@@ -128,6 +140,7 @@ export default function FacturesPage() {
       apply_tva: Number(inv.tax_amount) > 0,
       discount_type: inv.discount_type || "amount", discount_value: inv.discount_value || "",
       project_total: inv.project_total_amount ?? "",
+      deposit_mode: "amount", deposit_value: inv.type === "acompte" ? String(inv.total ?? "") : "",
     });
     setLines(items?.length ? items.map((i) => ({ description: i.description, quantity: i.quantity, unit_price: i.unit_price, tax_rate: i.tax_rate, catalog_item_id: i.catalog_item_id || null })) : [{ ...emptyLine }]);
     setEditing(inv); setFormError(""); setShowForm(true);
@@ -148,20 +161,30 @@ export default function FacturesPage() {
     const validLines = lines.filter((l) => l.description);
     if (validLines.length === 0) { setFormError("Ajoutez au moins une ligne avec une description."); return; }
 
+    const totals = calcTotals(lines);
+    const deposit = calcDeposit(totals);
+    if (form.type === "acompte") {
+      if (deposit.projectTotal <= 0) { setFormError("Indiquez le montant total du projet (ou les prix des articles)."); return; }
+      if (deposit.amount <= 0) { setFormError("Indiquez le montant ou le pourcentage de l'acompte reçu."); return; }
+      if (deposit.amount > deposit.projectTotal) { setFormError("L'acompte ne peut pas dépasser le montant total du projet."); return; }
+    }
+
     setSaving(true);
     setFormError("");
-    const totals = calcTotals(lines);
     try {
       // apply_tva est un état d'interface (pilote le calcul de tax_amount
       // ci-dessus) : ce n'est pas une colonne de la table invoices, elle ne
       // doit jamais être envoyée à l'API sous peine de faire échouer l'insert.
-      const { apply_tva, project_total, ...formToSave } = form;
+      const { apply_tva, project_total, deposit_mode, deposit_value, ...formToSave } = form;
       const payload = {
         ...formToSave,
         client_id: form.client_id || null,
         discount_value: parseFloat(form.discount_value) || 0,
-        project_total_amount: form.type === "acompte" && project_total !== "" ? parseFloat(project_total) : null,
+        project_total_amount: form.type === "acompte" ? deposit.projectTotal : null,
         ...totals,
+        // Une facture d'acompte vaut le montant de l'acompte ; les articles
+        // décrivent le projet complet.
+        ...(form.type === "acompte" ? { total: deposit.amount } : {}),
       };
 
       let res;
@@ -254,8 +277,7 @@ export default function FacturesPage() {
 
   const totals = calcTotals(lines);
   const isAcompte = form.type === "acompte";
-  const projectTotal = parseFloat(form.project_total) || 0;
-  const reliquat = projectTotal - totals.total;
+  const deposit = calcDeposit(totals);
 
   function shareWhatsApp(row) {
     const phone = row.clients?.phone?.replace(/\s/g, "") || "";
@@ -418,11 +440,39 @@ export default function FacturesPage() {
             <Select id="type" name="type" label="Type" options={typeOptions} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
             <Input id="issue_date" label="Date d'émission" type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} />
             <Input id="due_date" label="Échéance" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
-            {form.type === "acompte" && (
-              <Input id="project_total" label="Montant total du projet" type="number" min="0" placeholder="0"
-                value={form.project_total} onChange={(e) => setForm({ ...form, project_total: e.target.value })} />
-            )}
           </div>
+
+          {isAcompte && (
+            <div className="rounded-xl border border-primary-100 bg-primary-50/40 p-4 space-y-3">
+              <p className="text-sm font-semibold text-foreground">Acompte</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input id="project_total" label="Montant total du projet" type="number" min="0"
+                  placeholder={totals.total > 0 ? `${totals.total} (total des articles)` : "0"}
+                  value={form.project_total} onChange={(e) => setForm({ ...form, project_total: e.target.value })} />
+                <Select id="deposit_mode" label="Acompte reçu en" value={form.deposit_mode}
+                  onChange={(e) => setForm({ ...form, deposit_mode: e.target.value, deposit_value: "" })}
+                  options={[{ value: "amount", label: "Montant (FCFA)" }, { value: "percent", label: "Pourcentage (%)" }]} />
+                <Input id="deposit_value" label={form.deposit_mode === "percent" ? "Pourcentage reçu (%)" : "Montant reçu (FCFA)"}
+                  type="number" min="0" max={form.deposit_mode === "percent" ? 100 : undefined}
+                  placeholder={form.deposit_mode === "percent" ? "Ex : 50" : "Ex : 100000"}
+                  value={form.deposit_value} onChange={(e) => setForm({ ...form, deposit_value: e.target.value })} />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                <div className="p-3 rounded-lg bg-white border border-slate-200">
+                  <p className="text-xs text-muted">Total du projet</p>
+                  <p className="font-semibold">{formatCurrency(deposit.projectTotal)}</p>
+                </div>
+                <div className="p-3 rounded-lg bg-white border border-slate-200">
+                  <p className="text-xs text-muted">Acompte reçu{deposit.amount > 0 ? ` (${Math.round(deposit.percent)} %)` : ""}</p>
+                  <p className="font-semibold text-success-600">{formatCurrency(deposit.amount)}</p>
+                </div>
+                <div className={`p-3 rounded-lg border ${deposit.remaining < 0 ? "bg-danger-50 border-danger-500/30" : "bg-white border-slate-200"}`}>
+                  <p className="text-xs text-muted">Reliquat restant</p>
+                  <p className={`font-semibold ${deposit.remaining < 0 ? "text-danger-600" : "text-warning-600"}`}>{formatCurrency(deposit.remaining)}</p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <h3 className="text-sm font-semibold text-foreground mb-3">Articles</h3>
@@ -479,14 +529,17 @@ export default function FacturesPage() {
               {form.apply_tva && (
                 <div className="flex justify-between"><span className="text-muted">TVA (18%)</span><span className="font-medium">{formatCurrency(totals.tax_amount)}</span></div>
               )}
+              {isAcompte && (
+                <div className="flex justify-between"><span className="text-muted">Total du projet</span><span className="font-medium">{formatCurrency(deposit.projectTotal)}</span></div>
+              )}
               <div className="flex justify-between border-t border-slate-200 pt-2">
                 <span className="font-semibold">{isAcompte ? "Acompte reçu" : form.apply_tva ? "Total TTC" : "Total"}</span>
-                <span className="font-bold text-lg">{formatCurrency(totals.total)}</span>
+                <span className="font-bold text-lg">{formatCurrency(isAcompte ? deposit.amount : totals.total)}</span>
               </div>
-              {isAcompte && form.project_total !== "" && (
+              {isAcompte && (
                 <div className="flex justify-between">
                   <span className="text-muted">Reliquat</span>
-                  <span className={`font-semibold ${reliquat < 0 ? "text-danger-500" : "text-foreground"}`}>{formatCurrency(reliquat)}</span>
+                  <span className={`font-semibold ${deposit.remaining < 0 ? "text-danger-500" : "text-foreground"}`}>{formatCurrency(deposit.remaining)}</span>
                 </div>
               )}
             </div>
