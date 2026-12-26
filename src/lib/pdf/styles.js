@@ -140,29 +140,39 @@ export const templateMap = {
   minimaliste: minimalStyles,
 };
 
-export function buildDynamicStyles(template, brandColor) {
+// Applique la charte graphique de l'organisation (1 à 3 couleurs) au modèle.
+//   principale  → en-têtes de tableaux, totaux, logo texte
+//   secondaire  → titre du document, barre d'accent, badges, filets (défaut : principale)
+//   tertiaire   → notes et intitulés (défaut : secondaire, sinon principale)
+export function buildDynamicStyles(template, brandColor, secondaryColor, tertiaryColor) {
   const base = templateMap[template] || modernStyles;
-  if (!brandColor || brandColor === "#5E5CE6") return base;
+  const isDefault = (!brandColor || brandColor === "#5E5CE6") && !secondaryColor && !tertiaryColor;
+  if (isDefault) return base;
 
-  const overrides = {};
+  const primary = brandColor || "#5E5CE6";
+  const secondary = secondaryColor || primary;
+  const tertiary = tertiaryColor || secondaryColor || primary;
+
   const colorProps = {
     moderne: {
-      logo: { color: brandColor },
-      docType: { color: brandColor },
-      accentBar: { backgroundColor: brandColor },
-      tableHeader: { backgroundColor: brandColor },
-      totalRowFinal: { borderTopColor: brandColor },
-      totalFinalLabel: { color: brandColor },
-      totalFinalValue: { color: brandColor },
-      notes: { borderLeftColor: brandColor },
-      notesLabel: { color: brandColor },
-      badge: { backgroundColor: brandColor },
+      logo: { color: primary },
+      docType: { color: secondary },
+      accentBar: { backgroundColor: secondary },
+      tableHeader: { backgroundColor: primary },
+      totalRowFinal: { borderTopColor: primary },
+      totalFinalLabel: { color: primary },
+      totalFinalValue: { color: primary },
+      notes: { borderLeftColor: tertiary },
+      notesLabel: { color: tertiary },
+      badge: { backgroundColor: secondary },
+      ...(tertiaryColor ? { infoLabel: { color: tertiary } } : {}),
     },
     classique: {
-      tableHeader: { backgroundColor: brandColor },
-      totalRowFinal: { borderTopColor: brandColor },
-      header: { borderBottomColor: brandColor },
-      footerLine: { backgroundColor: brandColor },
+      tableHeader: { backgroundColor: primary },
+      totalRowFinal: { borderTopColor: primary },
+      header: { borderBottomColor: secondary },
+      footerLine: { backgroundColor: secondary },
+      ...(tertiaryColor ? { infoLabel: { color: tertiary }, notesLabel: { color: tertiary } } : {}),
     },
     minimaliste: {},
   };

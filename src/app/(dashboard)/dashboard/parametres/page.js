@@ -16,6 +16,7 @@ import { useCrud } from "@/hooks/useSupabase";
 import { formatCurrency } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { ImportCenter } from "@/components/import/import-center";
+import { BrandColorsPicker, DEFAULT_BRAND_COLOR } from "@/components/settings/brand-colors";
 import {
   Building2, FileText, CreditCard, Palette, Save, Plus, Pencil, Trash2, Check, Upload, X, Image as ImageIcon, Stamp, Lock,
 } from "lucide-react";
@@ -56,7 +57,8 @@ export default function ParametresPage() {
   const [productForm, setProductForm] = useState(emptyProduct);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [pdfTemplate, setPdfTemplate] = useState("moderne");
-  const [brandColor, setBrandColor] = useState("#5E5CE6");
+  const [brandColors, setBrandColors] = useState({ primary: DEFAULT_BRAND_COLOR, secondary: null, tertiary: null });
+  const brandColor = brandColors.primary;
   const [logoUrl, setLogoUrl] = useState("");
   const [stampUrl, setStampUrl] = useState("");
   const [uploading, setUploading] = useState({ logo: false, stamp: false });
@@ -98,7 +100,11 @@ export default function ParametresPage() {
           conditions_generales: org.conditions_generales || "",
         });
         setPdfTemplate(org.pdf_template || "moderne");
-        setBrandColor(org.brand_color || "#5E5CE6");
+        setBrandColors({
+          primary: org.brand_color || DEFAULT_BRAND_COLOR,
+          secondary: org.brand_color_secondary || null,
+          tertiary: org.brand_color_tertiary || null,
+        });
         setLogoUrl(org.logo_url || "");
         setStampUrl(org.stamp_url || "");
       })
@@ -409,39 +415,17 @@ export default function ParametresPage() {
               </CardContent>
             </Card>
 
-            {/* Couleur de marque */}
+            {/* Couleurs de marque (charte graphique : 1 à 3 couleurs) */}
             <Card>
-              <CardHeader><div className="flex items-center gap-2"><Palette className="w-5 h-5 text-primary-500" /><h3 className="font-semibold">Couleur de l&apos;entreprise</h3></div></CardHeader>
+              <CardHeader><div className="flex items-center gap-2"><Palette className="w-5 h-5 text-primary-500" /><h3 className="font-semibold">Couleurs de l&apos;entreprise</h3></div></CardHeader>
               <CardContent>
-                <p className="text-sm text-muted mb-4">Cette couleur sera appliquée sur les en-têtes, tableaux et accents de vos documents PDF.</p>
-                <div className="flex items-center gap-4 flex-wrap">
-                  <div className="flex gap-3 flex-wrap">
-                    {["#5E5CE6","#2563eb","#0891b2","#059669","#d97706","#dc2626","#7c3aed","#db2777","#0f172a"].map(color => (
-                      <button
-                        key={color}
-                        onClick={() => { setBrandColor(color); saveField("brand_color", color); }}
-                        className={`w-9 h-9 rounded-full transition-all ${brandColor === color ? "ring-2 ring-offset-2 ring-primary-500 scale-110" : "hover:scale-105"}`}
-                        style={{ backgroundColor: color }}
-                      >
-                        {brandColor === color && <Check className="w-4 h-4 text-white mx-auto" />}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 ml-4 pl-4 border-l border-slate-200">
-                    <label className="text-xs text-muted">Personnalisée :</label>
-                    <input
-                      type="color"
-                      value={brandColor}
-                      onChange={e => { setBrandColor(e.target.value); saveField("brand_color", e.target.value); }}
-                      className="w-9 h-9 rounded-lg border border-slate-200 cursor-pointer"
-                    />
-                    <span className="text-xs font-mono text-muted">{brandColor}</span>
-                  </div>
-                </div>
-                <div className="mt-4 p-3 rounded-lg border border-slate-100 flex items-center gap-3">
-                  <div className="h-8 flex-1 rounded" style={{ backgroundColor: brandColor }} />
-                  <span className="text-xs text-muted">Aperçu de votre couleur sur un en-tête</span>
-                </div>
+                <BrandColorsPicker
+                  colors={brandColors}
+                  onChange={(field, key, value) => {
+                    setBrandColors((c) => ({ ...c, [key]: value }));
+                    saveField(field, value);
+                  }}
+                />
               </CardContent>
             </Card>
 
@@ -451,7 +435,7 @@ export default function ParametresPage() {
               <p className="text-sm text-muted mb-4">Cliquez sur un modèle pour le sélectionner comme design par défaut.</p>
               <div className="grid md:grid-cols-3 gap-6">
                 {[
-                  { id: "moderne", label: "Moderne", desc: "Dégradé coloré, coins arrondis, style premium", barStyle: `linear-gradient(to right, ${brandColor}, #8B5CF6)`, tableColor: brandColor },
+                  { id: "moderne", label: "Moderne", desc: "Dégradé coloré, coins arrondis, style premium", barStyle: `linear-gradient(to right, ${brandColor}, ${brandColors.secondary || "#8B5CF6"})`, tableColor: brandColor },
                   { id: "classique", label: "Classique", desc: "Bordures nettes, encadrés, professionnel", barStyle: null, tableColor: "#1e293b" },
                   { id: "minimaliste", label: "Minimaliste", desc: "Épuré, beaucoup d'espace, élégant", barStyle: null, tableColor: "#0f172a" },
                 ].map(tpl => (

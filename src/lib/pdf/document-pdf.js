@@ -16,7 +16,7 @@ function formatDate(date) {
 
 export function DocumentPDF({ type, data, items, organization, template = "moderne" }) {
   const brandColor = organization?.brand_color || "#5E5CE6";
-  const s = buildDynamicStyles(template, brandColor);
+  const s = buildDynamicStyles(template, brandColor, organization?.brand_color_secondary, organization?.brand_color_tertiary);
   const isQuote = type === "devis";
   const docLabel = isQuote ? "DEVIS" : "FACTURE";
   const docNumber = isQuote ? data.quote_number : data.invoice_number;
