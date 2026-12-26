@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, Image } from "@react-pdf/renderer";
 import { templateMap, buildDynamicStyles } from "./styles";
+import { PAYMENT_METHOD_LABELS } from "@/lib/payment-methods";
 
 function formatCurrency(amount) {
   const num = Math.round(Number(amount) || 0);
@@ -144,6 +145,12 @@ export function DocumentPDF({ type, data, items, organization, template = "moder
               <View style={{ ...s.totalRow, marginTop: 6 }}>
                 <Text style={s.totalLabel}>Reliquat</Text>
                 <Text style={s.totalValue}>{formatCurrency(remaining)}</Text>
+              </View>
+            )}
+            {!isQuote && data.payment_method && (
+              <View style={{ ...s.totalRow, marginTop: 6 }}>
+                <Text style={s.totalLabel}>{isDeposit ? "Acompte payé par" : "Mode de paiement"}</Text>
+                <Text style={s.totalValue}>{PAYMENT_METHOD_LABELS[data.payment_method] || data.payment_method}</Text>
               </View>
             )}
           </View>

@@ -18,6 +18,7 @@ import { formatCurrency, formatShortDate } from "@/lib/utils";
 import { PdfDownloadButton } from "@/components/ui/pdf-download-button";
 import { DateFilter, applyDateFilter } from "@/components/ui/date-filter";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/payment-methods";
 import {
   Receipt, Plus, Search, Trash2, Pencil, Eye, Wallet, AlertCircle, CheckCircle, Clock, MessageCircle, Mail, Stamp, Printer,
 } from "lucide-react";
@@ -39,12 +40,7 @@ const typeOptions = [
   { value: "standard", label: "Standard" }, { value: "acompte", label: "Acompte" },
   { value: "solde", label: "Solde" }, { value: "avoir", label: "Avoir" },
 ];
-const paymentMethods = [
-  { value: "virement", label: "Virement" }, { value: "especes", label: "Espèces" },
-  { value: "wave", label: "Wave" }, { value: "orange_money", label: "Orange Money" },
-  { value: "free_money", label: "Free Money" }, { value: "carte_bancaire", label: "Carte bancaire" },
-  { value: "cheque", label: "Chèque" }, { value: "bictorys", label: "Bictorys" },
-];
+const paymentMethods = PAYMENT_METHODS;
 
 const emptyLine = { description: "", quantity: 1, unit_price: 0, tax_rate: 18, catalog_item_id: null };
 
@@ -75,7 +71,7 @@ export default function FacturesPage() {
     due_date: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
     notes: "", conditions: "", apply_stamp: false, apply_tva: false,
     discount_type: "amount", discount_value: "", project_total: "",
-    deposit_mode: "amount", deposit_value: "",
+    deposit_mode: "amount", deposit_value: "", payment_method: "",
   });
   const [lines, setLines] = useState([{ ...emptyLine }]);
   const [paymentForm, setPaymentForm] = useState({ amount: "", payment_date: new Date().toISOString().split("T")[0], payment_method: "virement", reference: "" });
@@ -124,7 +120,7 @@ export default function FacturesPage() {
       issue_date: new Date().toISOString().split("T")[0],
       due_date: new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0],
       notes: "", conditions: "", apply_stamp: false, apply_tva: false, discount_type: "amount", discount_value: "", project_total: "",
-      deposit_mode: "amount", deposit_value: "",
+      deposit_mode: "amount", deposit_value: "", payment_method: "",
     });
     setLines([{ ...emptyLine }]);
     setEditing(null); setFormError(""); setShowForm(true);
@@ -141,6 +137,7 @@ export default function FacturesPage() {
       discount_type: inv.discount_type || "amount", discount_value: inv.discount_value || "",
       project_total: inv.project_total_amount ?? "",
       deposit_mode: "amount", deposit_value: inv.type === "acompte" ? String(inv.total ?? "") : "",
+      payment_method: inv.payment_method || "",
     });
     setLines(items?.length ? items.map((i) => ({ description: i.description, quantity: i.quantity, unit_price: i.unit_price, tax_rate: i.tax_rate, catalog_item_id: i.catalog_item_id || null })) : [{ ...emptyLine }]);
     setEditing(inv); setFormError(""); setShowForm(true);
@@ -179,6 +176,7 @@ export default function FacturesPage() {
       const payload = {
         ...formToSave,
         client_id: form.client_id || null,
+        payment_method: form.payment_method || null,
         discount_value: parseFloat(form.discount_value) || 0,
         project_total_amount: form.type === "acompte" ? deposit.projectTotal : null,
         ...totals,
@@ -330,7 +328,7 @@ export default function FacturesPage() {
           <PdfDownloadButton type="facture" data={row} action="print" variant="ghost" size="sm" label="" />
           <button onClick={() => openEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100" title="Modifier"><Pencil className="w-4 h-4 text-slate-500" /></button>
           {row.status !== "payee" && row.status !== "annulee" && (
-            <button onClick={() => { setShowPayment(row); setPaymentForm({ ...paymentForm, amount: String(Number(row.total) - Number(row.paid_amount)) }); }} className="p-1.5 rounded-lg hover:bg-success-50" title="Paiement"><Wallet className="w-4 h-4 text-success-500" /></button>
+            <button onClick={() => { setShowPayment(row); setPaymentForm({ ...paymentForm, payment_method: row.payment_method || paymentForm.payment_method, amount: String(Number(row.total) - Number(row.paid_amount)) }); }} className="p-1.5 rounded-lg hover:bg-success-50" title="Paiement"><Wallet className="w-4 h-4 text-success-500" /></button>
           )}
           <button onClick={() => setDeleteConfirm(row)} className="p-1.5 rounded-lg hover:bg-danger-50" title="Supprimer"><Trash2 className="w-4 h-4 text-slate-400 hover:text-danger-500" /></button>
         </div>
@@ -409,7 +407,7 @@ export default function FacturesPage() {
                     </Button>
                     <PdfDownloadButton type="facture" data={inv} variant="secondary" size="sm" label="" />
                     {inv.status !== "payee" && inv.status !== "annulee" && (
-                      <button onClick={() => { setShowPayment(inv); setPaymentForm({ ...paymentForm, amount: String(Number(inv.total) - Number(inv.paid_amount)) }); }} className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-success-50" title="Paiement">
+                      <button onClick={() => { setShowPayment(inv); setPaymentForm({ ...paymentForm, payment_method: inv.payment_method || paymentForm.payment_method, amount: String(Number(inv.total) - Number(inv.paid_amount)) }); }} className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-success-50" title="Paiement">
                         <Wallet className="w-4 h-4 text-success-500" />
                       </button>
                     )}
@@ -440,12 +438,17 @@ export default function FacturesPage() {
             <Select id="type" name="type" label="Type" options={typeOptions} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
             <Input id="issue_date" label="Date d'émission" type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} />
             <Input id="due_date" label="Échéance" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            {!isAcompte && (
+              <Select id="payment_method" label="Mode de paiement" value={form.payment_method}
+                onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                options={[{ value: "", label: "— Non précisé —" }, ...PAYMENT_METHODS]} />
+            )}
           </div>
 
           {isAcompte && (
             <div className="rounded-xl border border-primary-100 bg-primary-50/40 p-4 space-y-3">
               <p className="text-sm font-semibold text-foreground">Acompte</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Input id="project_total" label="Montant total du projet" type="number" min="0"
                   placeholder={totals.total > 0 ? `${totals.total} (total des articles)` : "0"}
                   value={form.project_total} onChange={(e) => setForm({ ...form, project_total: e.target.value })} />
@@ -456,6 +459,9 @@ export default function FacturesPage() {
                   type="number" min="0" max={form.deposit_mode === "percent" ? 100 : undefined}
                   placeholder={form.deposit_mode === "percent" ? "Ex : 50" : "Ex : 100000"}
                   value={form.deposit_value} onChange={(e) => setForm({ ...form, deposit_value: e.target.value })} />
+                <Select id="payment_method" label="Mode de paiement reçu" value={form.payment_method}
+                  onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                  options={[{ value: "", label: "— Choisir —" }, ...PAYMENT_METHODS]} />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                 <div className="p-3 rounded-lg bg-white border border-slate-200">
@@ -603,7 +609,11 @@ export default function FacturesPage() {
             <div className="grid grid-cols-4 gap-4 text-sm">
               <div><p className="text-muted">Émission</p><p>{formatShortDate(showDetail.issue_date)}</p></div>
               <div><p className="text-muted">Échéance</p><p>{showDetail.due_date ? formatShortDate(showDetail.due_date) : "—"}</p></div>
-              <div className="text-right"><p className="text-muted">{showDetail.type === "acompte" ? "Acompte reçu" : "Total"}</p><p className="font-bold text-lg">{formatCurrency(showDetail.total)}</p></div>
+              <div className="text-right">
+                <p className="text-muted">{showDetail.type === "acompte" ? "Acompte reçu" : "Total"}</p>
+                <p className="font-bold text-lg">{formatCurrency(showDetail.total)}</p>
+                {showDetail.payment_method && <p className="text-xs text-muted">Par {PAYMENT_METHOD_LABELS[showDetail.payment_method] || showDetail.payment_method}</p>}
+              </div>
               <div className="text-right"><p className="text-muted">Payé</p><p className="font-bold text-lg text-success-500">{formatCurrency(showDetail.paid_amount)}</p></div>
             </div>
             {showDetail.type === "acompte" && showDetail.project_total_amount > 0 && (
